@@ -1,0 +1,124 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+
+  --bg: #0d0f12;
+  --surface: #16191e;
+  --line: #252a31;
+  --text: #f2f4f7;
+  --muted: #9aa3ad;
+  --ok: #6fd394;
+  --error: #ff8a8a;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.shell {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding-top: calc(36px + env(safe-area-inset-top, 0px));
+  padding-right: calc(20px + env(safe-area-inset-right, 0px));
+  padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  padding-left: calc(20px + env(safe-area-inset-left, 0px));
+}
+
+.masthead {
+  margin-bottom: 32px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.12em;
+}
+
+.tagline {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 0.975rem;
+  line-height: 1.5;
+}
+
+.panel {
+  padding: 4px 18px;
+  background: var(--surface);
+  border-radius: 12px;
+}
+
+h2 {
+  margin: 0;
+  padding: 18px 0 10px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.status-list {
+  margin: 0;
+}
+
+.status-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 15px 0;
+  border-top: 1px solid var(--line);
+}
+
+dt {
+  font-size: 0.975rem;
+  line-height: 1.4;
+}
+
+dd {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.975rem;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+dd[data-state="ok"] {
+  color: var(--ok);
+}
+
+dd[data-state="error"] {
+  color: var(--error);
+}
+
+@media (min-width: 600px) {
+  .shell {
+    padding-top: calc(56px + env(safe-area-inset-top, 0px));
+  }
+}

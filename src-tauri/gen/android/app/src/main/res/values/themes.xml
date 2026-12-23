@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.daymark" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@color/daymark_background</item>
+        <item name="android:colorBackground">@color/daymark_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>
