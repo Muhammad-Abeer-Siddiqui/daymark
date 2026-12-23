@@ -67,9 +67,21 @@ test that opens the app twice on an emulated phone.
 To get the APK, open the repository's **Actions** tab, pick the latest run and download
 `daymark-apk`. Nothing has to be installed on the PC.
 
-Each cloud build is signed with a temporary key, so Android will not install a new build over
-an old one. Uninstalling the old one **deletes its data**. Set up a permanent signing key before
-storing real data in the app.
+### Signing
+
+Android only installs an update over the existing app, keeping its data, if both are signed with the
+same key. The workflow reads the permanent key from two repository secrets:
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | The keystore file, encoded as base64 |
+| `ANDROID_KEYSTORE_PASSWORD` | The keystore password |
+
+The key's alias must be `daymark`. Never commit the keystore, and keep a backup of the file and its
+password: without them the installed app cannot be updated without uninstalling it.
+
+If neither secret is set, the APK is signed with a throwaway key and the download is named
+`daymark-apk-temporary-key`. Do not keep real data in that version.
 
 ## Windows development setup (optional)
 

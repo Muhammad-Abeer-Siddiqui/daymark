@@ -68,19 +68,12 @@ jobs:
           cp "$(find $APKS -name '*universal*release*.apk')" unsigned/phone.apk
           npx tauri android build --apk --split-per-abi --target x86_64 --ci
           cp "$(find $APKS -name '*x86_64*release*.apk')" unsigned/emulator.apk
-      - name: Sign with a temporary key
-        run: |
-          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          keytool -genkeypair -keystore "$RUNNER_TEMP/temp.jks" -storepass temporary -keypass temporary \
-            -alias temporary -keyalg RSA -keysize 2048 -validity 365 -dname "CN=DAYMARK test build"
-          mkdir -p out/phone out/emulator
-          sign() {
-            "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/temp.jks" --ks-pass pass:temporary --out "$2" "$1"
-            "$TOOLS/apksigner" verify "$2"
-          }
-          sign unsigned/phone.apk out/phone/DAYMARK.apk
-          sign unsigned/emulator.apk out/emulator/DAYMARK-x86_64.apk
-          rm -f out/*/*.idsig
+      - name: Sign APKs
+        id: sign
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: .github/scripts/sign-apks.sh
       - name: Check phone APK
         run: |
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
@@ -94,7 +87,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@v7
         with:
-          name: daymark-apk
+          name: ${{ steps.sign.outputs.artifact }}
           path: out/phone/DAYMARK.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
