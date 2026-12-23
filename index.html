@@ -10,36 +10,19 @@
     <meta name="color-scheme" content="dark" />
     <link rel="stylesheet" href="/src/styles.css" />
     <title>DAYMARK</title>
-    <script type="module" src="/src/main.ts" defer></script>
+    <script type="module" src="/src/main.ts"></script>
   </head>
   <body>
-    <main class="shell">
-      <header class="masthead">
-        <h1>DAYMARK</h1>
-        <p class="tagline">Personal tracking, simplified.</p>
-      </header>
-
-      <section class="panel" aria-labelledby="system-status-title">
-        <h2 id="system-status-title">System status</h2>
-        <dl class="status-list">
-          <div class="status-row">
-            <dt>Backend</dt>
-            <dd id="backend-status" data-state="pending">Checking</dd>
-          </div>
-          <div class="status-row">
-            <dt>Database</dt>
-            <dd id="database-status" data-state="pending">Checking</dd>
-          </div>
-          <div class="status-row">
-            <dt>Database version</dt>
-            <dd id="database-version" data-state="muted">&mdash;</dd>
-          </div>
-          <div class="status-row">
-            <dt>Application version</dt>
-            <dd id="app-version" data-state="muted">&mdash;</dd>
-          </div>
-        </dl>
-      </section>
+    <main>
+      <p id="error" role="alert" hidden></p>
+      <div id="screen"></div>
     </main>
+    <nav aria-label="Main">
+      <a href="#today">Today</a>
+      <a href="#gym">Gym</a>
+      <a href="#habits">Habits</a>
+      <a href="#notes">Notes</a>
+      <a href="#stats">Stats</a>
+    </nav>
   </body>
 </html>

@@ -12,6 +12,8 @@ pub enum AppError {
     ConnectionLock,
     InvalidSchemaVersion(i64),
     UnsupportedSchema { found: u32, supported: u32 },
+    Invalid(String),
+    NotFound(&'static str),
 }
 
 impl fmt::Display for AppError {
@@ -31,6 +33,8 @@ impl fmt::Display for AppError {
                 formatter,
                 "database schema version {found} is newer than this app supports ({supported})"
             ),
+            Self::Invalid(message) => write!(formatter, "{message}"),
+            Self::NotFound(what) => write!(formatter, "That {what} no longer exists."),
         }
     }
 }
@@ -51,6 +55,12 @@ impl Serialize for AppError {
         S: Serializer,
     {
         serializer.serialize_str(&self.to_string())
+    }
+}
+
+impl AppError {
+    pub fn invalid(message: impl Into<String>) -> Self {
+        Self::Invalid(message.into())
     }
 }
 

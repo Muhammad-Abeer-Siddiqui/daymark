@@ -8,17 +8,24 @@ struct Migration {
     sql: &'static str,
 }
 
-const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    name: "create_schema_migrations",
-    sql: "CREATE TABLE schema_migrations (
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        name: "create_schema_migrations",
+        sql: "CREATE TABLE schema_migrations (
               version INTEGER PRIMARY KEY NOT NULL,
               name TEXT NOT NULL,
               applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
           );",
-}];
+    },
+    Migration {
+        version: 2,
+        name: "create_tracking_tables",
+        sql: include_str!("002_tracking.sql"),
+    },
+];
 
-fn supported_version() -> u32 {
+pub fn supported_version() -> u32 {
     MIGRATIONS.last().map_or(0, |migration| migration.version)
 }
 

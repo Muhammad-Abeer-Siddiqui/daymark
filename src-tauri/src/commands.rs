@@ -1,8 +1,18 @@
+use serde::Serialize;
 use tauri::State;
 
 use crate::error::AppError;
 use crate::models::{APP_NAME, AppInfo, DatabaseHealth};
 use crate::state::AppState;
+use crate::tracking::{gym, habits, notes, stats, tasks, water};
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Today {
+    water: water::WaterDay,
+    tasks: Vec<tasks::Task>,
+    gym_attended: bool,
+}
 
 #[tauri::command]
 pub fn app_info() -> AppInfo {
@@ -15,4 +25,206 @@ pub fn app_info() -> AppInfo {
 #[tauri::command]
 pub fn database_health(state: State<'_, AppState>) -> Result<DatabaseHealth, AppError> {
     state.database()?.health()
+}
+
+#[tauri::command]
+pub fn today(state: State<'_, AppState>, day: String) -> Result<Today, AppError> {
+    state.database()?.transaction(|c| {
+        Ok(Today {
+            water: water::day(c, &day)?,
+            tasks: tasks::day(c, &day)?,
+            gym_attended: gym::attended(c, &day)?,
+        })
+    })
+}
+
+#[tauri::command]
+pub fn add_water(
+    state: State<'_, AppState>,
+    day: String,
+    at: i64,
+    amount_ml: i64,
+) -> Result<(), AppError> {
+    state
+        .database()?
+        .transaction(|c| water::add(c, &day, at, amount_ml))
+}
+
+#[tauri::command]
+pub fn delete_water(state: State<'_, AppState>, id: i64) -> Result<(), AppError> {
+    state.database()?.transaction(|c| water::delete(c, id))
+}
+
+#[tauri::command]
+pub fn set_water_goal(state: State<'_, AppState>, goal_ml: i64) -> Result<(), AppError> {
+    state
+        .database()?
+        .transaction(|c| water::set_goal(c, goal_ml))
+}
+
+#[tauri::command]
+pub fn add_task(state: State<'_, AppState>, day: String, title: String) -> Result<(), AppError> {
+    state
+        .database()?
+        .transaction(|c| tasks::add(c, &day, &title))
+}
+
+#[tauri::command]
+pub fn set_task_done(
+    state: State<'_, AppState>,
+    id: i64,
+    done_day: Option<String>,
+) -> Result<(), AppError> {
+    state
+        .database()?
+        .transaction(|c| tasks::set_done(c, id, done_day.as_deref()))
+}
+
+#[tauri::command]
+pub fn delete_task(state: State<'_, AppState>, id: i64) -> Result<(), AppError> {
+    state.database()?.transaction(|c| tasks::delete(c, id))
+}
+
+#[tauri::command]
+pub fn list_notes(state: State<'_, AppState>) -> Result<Vec<notes::Note>, AppError> {
+    state.database()?.transaction(notes::list)
+}
+
+#[tauri::command]
+pub fn save_note(
+    state: State<'_, AppState>,
+    id: Option<i64>,
+    body: String,
+    at: i64,
+) -> Result<i64, AppError> {
+    state
+        .database()?
+        .transaction(|c| notes::save(c, id, &body, at))
+}
+
+#[tauri::command]
+pub fn delete_note(state: State<'_, AppState>, id: i64) -> Result<(), AppError> {
+    state.database()?.transaction(|c| notes::delete(c, id))
+}
+
+#[tauri::command]
+pub fn list_habits(
+    state: State<'_, AppState>,
+    day: String,
+) -> Result<Vec<habits::Habit>, AppError> {
+    state.database()?.transaction(|c| habits::list(c, &day))
+}
+
+#[tauri::command]
+pub fn create_habit(state: State<'_, AppState>, name: String, at: i64) -> Result<(), AppError> {
+    state
+        .database()?
+        .transaction(|c| habits::create(c, &name, at))
+}
+
+#[tauri::command]
+pub fn rename_habit(state: State<'_, AppState>, id: i64, name: String) -> Result<(), AppError> {
+    state
+        .database()?
+        .transaction(|c| habits::rename(c, id, &name))
+}
+
+#[tauri::command]
+pub fn delete_habit(state: State<'_, AppState>, id: i64) -> Result<(), AppError> {
+    state.database()?.transaction(|c| habits::delete(c, id))
+}
+
+#[tauri::command]
+pub fn log_habit(
+    state: State<'_, AppState>,
+    id: i64,
+    day: String,
+    at: i64,
+) -> Result<(), AppError> {
+    state
+        .database()?
+        .transaction(|c| habits::log(c, id, &day, at))
+}
+
+#[tauri::command]
+pub fn delete_habit_entry(state: State<'_, AppState>, id: i64) -> Result<(), AppError> {
+    state
+        .database()?
+        .transaction(|c| habits::delete_entry(c, id))
+}
+
+#[tauri::command]
+pub fn habit_history(
+    state: State<'_, AppState>,
+    id: i64,
+    today: String,
+) -> Result<habits::HabitHistory, AppError> {
+    state
+        .database()?
+        .transaction(|c| habits::history(c, id, &today))
+}
+
+#[tauri::command]
+pub fn gym_day(state: State<'_, AppState>, day: String) -> Result<gym::GymDay, AppError> {
+    state.database()?.transaction(|c| gym::day(c, &day))
+}
+
+#[tauri::command]
+pub fn set_gym_attended(
+    state: State<'_, AppState>,
+    day: String,
+    attended: bool,
+) -> Result<(), AppError> {
+    state
+        .database()?
+        .transaction(|c| gym::set_attended(c, &day, attended))
+}
+
+#[tauri::command]
+pub fn save_exercise(
+    state: State<'_, AppState>,
+    id: Option<i64>,
+    name: String,
+    muscle_group: String,
+) -> Result<i64, AppError> {
+    state
+        .database()?
+        .transaction(|c| gym::save_exercise(c, id, &name, &muscle_group))
+}
+
+#[tauri::command]
+pub fn delete_exercise(state: State<'_, AppState>, id: i64) -> Result<(), AppError> {
+    state
+        .database()?
+        .transaction(|c| gym::delete_exercise(c, id))
+}
+
+#[tauri::command]
+pub fn add_set(
+    state: State<'_, AppState>,
+    day: String,
+    exercise_id: i64,
+    reps: i64,
+    weight_kg: f64,
+) -> Result<(), AppError> {
+    state
+        .database()?
+        .transaction(|c| gym::add_set(c, &day, exercise_id, reps, weight_kg))
+}
+
+#[tauri::command]
+pub fn delete_set(state: State<'_, AppState>, id: i64) -> Result<(), AppError> {
+    state.database()?.transaction(|c| gym::delete_set(c, id))
+}
+
+#[tauri::command]
+pub fn stats(
+    state: State<'_, AppState>,
+    start: String,
+    end: String,
+    group: stats::GroupBy,
+) -> Result<stats::Stats, AppError> {
+    state
+        .database()?
+        .transaction(|c| stats::range(c, &start, &end, group))
 }

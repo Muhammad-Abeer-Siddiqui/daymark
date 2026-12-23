@@ -49,8 +49,23 @@ impl Database {
         })
     }
 
+    /// Runs one unit of work in a transaction. An error rolls everything back.
+    pub fn transaction<T>(
+        &self,
+        work: impl FnOnce(&Connection) -> Result<T, AppError>,
+    ) -> Result<T, AppError> {
+        let mut connection = self
+            .connection
+            .lock()
+            .map_err(|_| AppError::ConnectionLock)?;
+        let transaction = connection.transaction()?;
+        let value = work(&transaction)?;
+        transaction.commit()?;
+        Ok(value)
+    }
+
     #[cfg(test)]
-    fn open_in_memory() -> Result<Self, AppError> {
+    pub fn open_in_memory() -> Result<Self, AppError> {
         let connection = Connection::open_in_memory()?;
         Self::from_connection(connection)
     }
@@ -72,6 +87,7 @@ mod tests {
 
     use super::Database;
     use crate::database::DATABASE_FILE_NAME;
+    use crate::database::migrations::supported_version;
 
     fn temporary_database_path(label: &str) -> PathBuf {
         let nonce = SystemTime::now()
@@ -96,7 +112,7 @@ mod tests {
 
         let health = database.health().expect("read database health");
         assert!(health.connected);
-        assert_eq!(health.schema_version, 1);
+        assert_eq!(health.schema_version, supported_version());
         assert!(health.foreign_keys);
 
         let connection = database
@@ -104,9 +120,11 @@ mod tests {
             .lock()
             .expect("lock in-memory connection");
         let (version, name): (u32, String) = connection
-            .query_row("SELECT version, name FROM schema_migrations", [], |row| {
-                Ok((row.get(0)?, row.get(1)?))
-            })
+            .query_row(
+                "SELECT version, name FROM schema_migrations ORDER BY version LIMIT 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
             .expect("read schema migration record");
         assert_eq!(version, 1);
         assert_eq!(name, "create_schema_migrations");
@@ -116,7 +134,7 @@ mod tests {
                 row.get(0)
             })
             .expect("count schema migrations");
-        assert_eq!(migration_count, 1);
+        assert_eq!(migration_count, i64::from(supported_version()));
     }
 
     #[test]
@@ -144,7 +162,7 @@ mod tests {
         {
             let database = Database::open(&path).expect("create file database");
             let health = database.health().expect("read first health check");
-            assert_eq!(health.schema_version, 1);
+            assert_eq!(health.schema_version, supported_version());
             assert!(health.foreign_keys);
             assert_eq!(health.journal_mode, "wal");
         }
@@ -154,7 +172,7 @@ mod tests {
         {
             let database = Database::open(&path).expect("reopen file database");
             let health = database.health().expect("read reopened health check");
-            assert_eq!(health.schema_version, 1);
+            assert_eq!(health.schema_version, supported_version());
             assert!(health.foreign_keys);
             assert_eq!(health.journal_mode, "wal");
 
@@ -164,9 +182,67 @@ mod tests {
                     row.get(0)
                 })
                 .expect("count migrations after reopen");
-            assert_eq!(migration_count, 1);
+            assert_eq!(migration_count, i64::from(supported_version()));
         }
 
         remove_temporary_database(&path);
+    }
+
+    #[test]
+    fn upgrades_an_installed_phase_1_database() {
+        let path = temporary_database_path("upgrade");
+        rusqlite::Connection::open(&path)
+            .expect("create old database")
+            .execute_batch(
+                "CREATE TABLE schema_migrations (
+                     version INTEGER PRIMARY KEY NOT NULL,
+                     name TEXT NOT NULL,
+                     applied_at TEXT NOT NULL DEFAULT 'then'
+                 );
+                 INSERT INTO schema_migrations (version, name)
+                 VALUES (1, 'create_schema_migrations');",
+            )
+            .expect("write phase 1 schema");
+
+        let database = Database::open(&path).expect("upgrade database");
+        assert_eq!(
+            database.health().expect("health").schema_version,
+            supported_version()
+        );
+        drop(database);
+        remove_temporary_database(&path);
+    }
+
+    #[test]
+    fn rejects_a_database_from_a_newer_app() {
+        let path = temporary_database_path("newer");
+        drop(Database::open(&path).expect("create database"));
+        rusqlite::Connection::open(&path)
+            .expect("open database")
+            .execute(
+                "INSERT INTO schema_migrations (version, name) VALUES (999, 'future')",
+                [],
+            )
+            .expect("add future version");
+
+        assert!(Database::open(&path).is_err());
+        remove_temporary_database(&path);
+    }
+
+    #[test]
+    fn rolls_back_failed_work() {
+        let database = Database::open_in_memory().expect("open database");
+        let result: Result<(), _> = database.transaction(|connection| {
+            connection.execute("INSERT INTO habits (name, created_at) VALUES ('x', 0)", [])?;
+            Err(crate::error::AppError::NotFound("test"))
+        });
+        assert!(result.is_err());
+
+        let count: i64 = database
+            .transaction(|connection| {
+                Ok(connection.query_row("SELECT COUNT(*) FROM habits", [], |row| row.get(0))?)
+            })
+            .expect("count habits");
+        assert_eq!(count, 0);
     }
 }

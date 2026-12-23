@@ -123,5 +123,5 @@ jobs:
             -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' \
             || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
-      - name: Open the app twice
+      - name: Use the app
         run: .github/scripts/launch-test.sh out/DAYMARK-x86_64.apk

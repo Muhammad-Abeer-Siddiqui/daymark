@@ -18,19 +18,19 @@ class MainActivity : TauriActivity() {
         super.onCreate(savedInstanceState)
 
         // The WebView draws behind the system bars. Pad it with the real window
-        // insets so content stays clear of the status bar, navigation bar and
-        // display cutouts on every Android version.
-        val systemBarMask =
-            WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+        // insets so content stays clear of the status bar, navigation bar, display
+        // cutouts and the keyboard on every Android version.
+        val insetMask =
+            WindowInsetsCompat.Type.systemBars() or
+                WindowInsetsCompat.Type.displayCutout() or
+                WindowInsetsCompat.Type.ime()
         val content = findViewById<View>(android.R.id.content)
         ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
-            val bars = insets.getInsets(systemBarMask)
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            val space = insets.getInsets(insetMask)
+            view.setPadding(space.left, space.top, space.right, space.bottom)
 
-            // System bars and cutouts are handled by the padding above. Keep the
-            // remaining insets, such as the keyboard, available to the WebView.
             WindowInsetsCompat.Builder(insets)
-                .setInsets(systemBarMask, Insets.NONE)
+                .setInsets(insetMask, Insets.NONE)
                 .build()
         }
         ViewCompat.requestApplyInsets(content)

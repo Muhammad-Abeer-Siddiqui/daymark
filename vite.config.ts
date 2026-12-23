@@ -10,6 +10,9 @@ export default defineConfig(() => ({
   //
   // 1. prevent Vite from obscuring rust errors
   clearScreen: false,
+  // Older Android phones can have an old system WebView.
+  // Images stay as files because the content security policy blocks data: URLs.
+  build: { target: "chrome84", assetsInlineLimit: 0 },
   // 2. tauri expects a fixed port, fail if that port is not available
   server: {
     port: 1420,
