@@ -27,6 +27,7 @@ HTML/CSS/TypeScript screen  ->  Tauri commands  ->  Rust  ->  SQLite (bundled, W
 
 ```
 index.html, src/              Interface (main.ts, styles.css)
+.github/workflows/android.yml Cloud checks and APK build
 src-tauri/
   tauri.conf.json             App name, identifier, window, content security policy
   capabilities/default.json   Tauri permissions for the main window
@@ -59,7 +60,17 @@ Re-running `tauri android init` can overwrite the edits in `gen/android`. Check 
 
 App libraries: `tauri`, `serde` and `rusqlite` (bundled SQLite) in Rust; `@tauri-apps/api` in the interface.
 
-## Windows development setup
+## Cloud builds
+
+Every push to `main` runs `.github/workflows/android.yml` on GitHub: checks, tests and a debug APK.
+To get the APK, open the repository's **Actions** tab, pick the latest run and download
+`daymark-debug-apk`. Nothing has to be installed on the PC.
+
+Each cloud build is signed with a temporary debug key, so Android will not install a new build over
+an old one. Uninstalling the old one **deletes its data**. Set up a permanent signing key before
+storing real data in the app.
+
+## Windows development setup (optional)
 
 In PowerShell:
 
