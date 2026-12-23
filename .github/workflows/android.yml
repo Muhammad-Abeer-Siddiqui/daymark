@@ -52,16 +52,22 @@ jobs:
           distribution: temurin
           java-version: 21
       - name: Install Rust
-        run: rustup toolchain install stable --profile minimal --target aarch64-linux-android,x86_64-linux-android && rustup default stable
+        run: rustup toolchain install stable --profile minimal --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android && rustup default stable
       - name: Install Android SDK packages
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;$NDK_VERSION"
           echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
       - run: npm ci
-      # arm64 is for the phone. x86_64 is only for the emulator test.
+      # The phone APK runs on 64-bit and 32-bit ARM. x86_64 is only for the emulator test.
       - name: Build release APKs
-        run: npx tauri android build --apk --split-per-abi --target aarch64 x86_64 --ci
+        run: |
+          APKS=src-tauri/gen/android/app/build/outputs/apk
+          mkdir -p unsigned
+          npx tauri android build --apk --target aarch64 armv7 --ci
+          cp "$(find $APKS -name '*universal*release*.apk')" unsigned/phone.apk
+          npx tauri android build --apk --split-per-abi --target x86_64 --ci
+          cp "$(find $APKS -name '*x86_64*release*.apk')" unsigned/emulator.apk
       - name: Sign with a temporary key
         run: |
           TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
@@ -72,15 +78,17 @@ jobs:
             "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/temp.jks" --ks-pass pass:temporary --out "$2" "$1"
             "$TOOLS/apksigner" verify "$2"
           }
-          find src-tauri/gen/android/app/build/outputs/apk -name '*.apk'
-          sign "$(find src-tauri/gen/android/app/build/outputs/apk -name '*arm64*release*.apk')" out/phone/DAYMARK.apk
-          sign "$(find src-tauri/gen/android/app/build/outputs/apk -name '*x86_64*release*.apk')" out/emulator/DAYMARK-x86_64.apk
+          sign unsigned/phone.apk out/phone/DAYMARK.apk
+          sign unsigned/emulator.apk out/emulator/DAYMARK-x86_64.apk
           rm -f out/*/*.idsig
       - name: Check phone APK
         run: |
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           ls -l out/phone out/emulator
           "$AAPT" dump badging out/phone/DAYMARK.apk | grep -E '^(package|uses-permission|minSdk|targetSdk|native-code)'
+          for ABI in arm64-v8a armeabi-v7a; do
+            unzip -l out/phone/DAYMARK.apk | grep "lib/$ABI/libdaymark_lib.so" || { echo "Missing $ABI"; exit 1; }
+          done
           if "$AAPT" dump permissions out/phone/DAYMARK.apk | grep -E 'INTERNET|ACCESS_LOCAL_NETWORK'; then
             echo "Release APK must not request network access"; exit 1
           fi
