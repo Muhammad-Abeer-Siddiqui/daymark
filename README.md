@@ -62,11 +62,12 @@ App libraries: `tauri`, `serde` and `rusqlite` (bundled SQLite) in Rust; `@tauri
 
 ## Cloud builds
 
-Every push to `main` runs `.github/workflows/android.yml` on GitHub: checks, tests and a debug APK.
+Every push to `main` runs `.github/workflows/android.yml` on GitHub: checks, tests, a release APK, and a
+test that opens the app twice on an emulated phone.
 To get the APK, open the repository's **Actions** tab, pick the latest run and download
-`daymark-debug-apk`. Nothing has to be installed on the PC.
+`daymark-apk`. Nothing has to be installed on the PC.
 
-Each cloud build is signed with a temporary debug key, so Android will not install a new build over
+Each cloud build is signed with a temporary key, so Android will not install a new build over
 an old one. Uninstalling the old one **deletes its data**. Set up a permanent signing key before
 storing real data in the app.
 
