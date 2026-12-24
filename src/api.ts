@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 export interface WaterDay {
+  glassMl: number;
   goalMl: number;
   totalMl: number;
   entries: { id: number; amountMl: number; occurredAt: number }[];
@@ -16,7 +17,7 @@ export interface Task {
 export interface Today {
   water: WaterDay;
   tasks: Task[];
-  gymAttended: boolean;
+  gymAttended: boolean | null;
 }
 
 export interface Note {
@@ -50,7 +51,9 @@ export interface Exercise {
 }
 
 export interface GymDay {
-  attended: boolean;
+  /** Null until the question has been answered. */
+  attended: boolean | null;
+  muscles: string[];
   sets: { id: number; exerciseId: number; reps: number; weightKg: number }[];
   exercises: Exercise[];
   muscleGroups: string[];
@@ -62,7 +65,7 @@ export interface Point {
 }
 
 export interface Stats {
-  waterGoalMl: number;
+  waterGlassMl: number;
   waterMl: Point[];
   waterDays: number;
   waterGoalDays: number;
@@ -89,7 +92,8 @@ export const api = {
   addWater: (day: string, at: number, amountMl: number) =>
     invoke<void>("add_water", { day, at, amountMl }),
   deleteWater: (id: number) => invoke<void>("delete_water", { id }),
-  setWaterGoal: (goalMl: number) => invoke<void>("set_water_goal", { goalMl }),
+  setGlasses: (goalGlasses: number, glassMl: number) =>
+    invoke<void>("set_glasses", { goalGlasses, glassMl }),
 
   addTask: (day: string, title: string) => invoke<void>("add_task", { day, title }),
   setTaskDone: (id: number, doneDay: string | null) =>
@@ -114,6 +118,8 @@ export const api = {
   gymDay: (day: string) => invoke<GymDay>("gym_day", { day }),
   setGymAttended: (day: string, attended: boolean) =>
     invoke<void>("set_gym_attended", { day, attended }),
+  setGymMuscles: (day: string, groups: string[]) =>
+    invoke<void>("set_gym_muscles", { day, groups }),
   saveExercise: (id: number | null, name: string, muscleGroup: string) =>
     invoke<number>("save_exercise", { id, name, muscleGroup }),
   deleteExercise: (id: number) => invoke<void>("delete_exercise", { id }),

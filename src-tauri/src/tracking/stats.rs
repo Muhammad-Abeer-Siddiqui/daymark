@@ -31,7 +31,7 @@ pub struct Point {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Stats {
-    pub water_goal_ml: i64,
+    pub water_glass_ml: i64,
     pub water_ml: Vec<Point>,
     /// Days with any water logged.
     pub water_days: i64,
@@ -91,7 +91,7 @@ pub fn range(
         .collect::<Result<Vec<_>, AppError>>()?;
 
     Ok(Stats {
-        water_goal_ml,
+        water_glass_ml: water::glass(connection)?,
         water_days,
         water_goal_days,
         water_ml: points(
@@ -103,7 +103,7 @@ pub fn range(
         gym_days: points(
             connection,
             "SELECT substr(day, 1, ?3), COUNT(*) FROM gym_days
-             WHERE day BETWEEN ?1 AND ?2 GROUP BY 1 ORDER BY 1",
+             WHERE attended = 1 AND day BETWEEN ?1 AND ?2 GROUP BY 1 ORDER BY 1",
             base,
         )?,
         gym_sets: points(
@@ -178,6 +178,7 @@ mod tests {
                 gym::add_set(connection, "2026-12-01", squat, 10, 60.5)?;
                 gym::add_set(connection, "2026-12-01", squat, 5, 80.0)?;
                 gym::set_attended(connection, "2026-12-02", true)?;
+                gym::set_attended(connection, "2026-12-03", false)?;
                 habits::create(connection, "Reading", 0)?;
                 let habit = habits::list(connection, "2026-12-01")?[0].id;
                 habits::log(connection, habit, "2026-12-02", 1)?;

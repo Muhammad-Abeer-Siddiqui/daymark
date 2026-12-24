@@ -6,10 +6,13 @@ use crate::error::AppError;
 
 const DEFAULT_GOAL_ML: i64 = 2500;
 const GOAL_KEY: &str = "water_goal_ml";
+const DEFAULT_GLASS_ML: i64 = 250;
+const GLASS_KEY: &str = "water_glass_ml";
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WaterDay {
+    pub glass_ml: i64,
     pub goal_ml: i64,
     pub total_ml: i64,
     pub entries: Vec<WaterEntry>,
@@ -40,6 +43,7 @@ pub fn day(connection: &Connection, day: &str) -> Result<WaterDay, AppError> {
         .collect::<Result<Vec<_>, _>>()?;
 
     Ok(WaterDay {
+        glass_ml: glass(connection)?,
         goal_ml: goal(connection)?,
         total_ml: entries.iter().map(|entry| entry.amount_ml).sum(),
         entries,
@@ -64,26 +68,45 @@ pub fn delete(connection: &Connection, id: i64) -> Result<(), AppError> {
 }
 
 pub fn goal(connection: &Connection) -> Result<i64, AppError> {
+    setting(connection, GOAL_KEY, DEFAULT_GOAL_ML)
+}
+
+pub fn glass(connection: &Connection) -> Result<i64, AppError> {
+    setting(connection, GLASS_KEY, DEFAULT_GLASS_ML)
+}
+
+/// Entries stay in ml, so changing the glass size never changes how much was drunk.
+pub fn set_glasses(
+    connection: &Connection,
+    goal_glasses: i64,
+    glass_ml: i64,
+) -> Result<(), AppError> {
+    if !(1..=50).contains(&goal_glasses) {
+        return Err(AppError::invalid("Enter a goal from 1 to 50 glasses."));
+    }
+    if !(50..=2000).contains(&glass_ml) {
+        return Err(AppError::invalid("Enter a glass size from 50 to 2000 ml."));
+    }
+    save_setting(connection, GLASS_KEY, glass_ml)?;
+    save_setting(connection, GOAL_KEY, goal_glasses * glass_ml)
+}
+
+fn setting(connection: &Connection, key: &str, default: i64) -> Result<i64, AppError> {
     let saved: Option<String> = connection
-        .query_row(
-            "SELECT value FROM settings WHERE key = ?1",
-            [GOAL_KEY],
-            |row| row.get(0),
-        )
+        .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
+            row.get(0)
+        })
         .optional()?;
     Ok(saved
         .and_then(|value| value.parse().ok())
-        .unwrap_or(DEFAULT_GOAL_ML))
+        .unwrap_or(default))
 }
 
-pub fn set_goal(connection: &Connection, goal_ml: i64) -> Result<(), AppError> {
-    if !(250..=10_000).contains(&goal_ml) {
-        return Err(AppError::invalid("Enter a goal from 250 to 10000 ml."));
-    }
+fn save_setting(connection: &Connection, key: &str, value: i64) -> Result<(), AppError> {
     connection.execute(
         "INSERT INTO settings (key, value) VALUES (?1, ?2)
          ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-        params![GOAL_KEY, goal_ml.to_string()],
+        params![key, value.to_string()],
     )?;
     Ok(())
 }
@@ -102,11 +125,16 @@ mod tests {
                 add(connection, "2026-12-24", 2, 500)?;
                 add(connection, "2026-12-25", 3, 100)?;
                 assert_eq!(day(connection, "2026-12-24")?.goal_ml, DEFAULT_GOAL_ML);
-                set_goal(connection, 3000)?;
-                set_goal(connection, 3200)?;
+                set_glasses(connection, 10, 300)?;
+                set_glasses(connection, 8, 400)?;
+                assert!(set_glasses(connection, 0, 250).is_err());
+                assert!(set_glasses(connection, 8, 0).is_err());
 
                 let water = day(connection, "2026-12-24")?;
-                assert_eq!((water.total_ml, water.goal_ml), (750, 3200));
+                assert_eq!(
+                    (water.total_ml, water.goal_ml, water.glass_ml),
+                    (750, 3200, 400)
+                );
 
                 delete(connection, water.entries[0].id)?;
                 assert_eq!(day(connection, "2026-12-24")?.total_ml, 250);

@@ -11,7 +11,7 @@ use crate::tracking::{gym, habits, notes, stats, tasks, water};
 pub struct Today {
     water: water::WaterDay,
     tasks: Vec<tasks::Task>,
-    gym_attended: bool,
+    gym_attended: Option<bool>,
 }
 
 #[tauri::command]
@@ -56,10 +56,14 @@ pub fn delete_water(state: State<'_, AppState>, id: i64) -> Result<(), AppError>
 }
 
 #[tauri::command]
-pub fn set_water_goal(state: State<'_, AppState>, goal_ml: i64) -> Result<(), AppError> {
+pub fn set_glasses(
+    state: State<'_, AppState>,
+    goal_glasses: i64,
+    glass_ml: i64,
+) -> Result<(), AppError> {
     state
         .database()?
-        .transaction(|c| water::set_goal(c, goal_ml))
+        .transaction(|c| water::set_glasses(c, goal_glasses, glass_ml))
 }
 
 #[tauri::command]
@@ -227,4 +231,15 @@ pub fn stats(
     state
         .database()?
         .transaction(|c| stats::range(c, &start, &end, group))
+}
+
+#[tauri::command]
+pub fn set_gym_muscles(
+    state: State<'_, AppState>,
+    day: String,
+    groups: Vec<String>,
+) -> Result<(), AppError> {
+    state
+        .database()?
+        .transaction(|c| gym::set_muscles(c, &day, &groups))
 }

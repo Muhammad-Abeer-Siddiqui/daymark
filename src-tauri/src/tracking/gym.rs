@@ -1,4 +1,4 @@
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
 use super::{check_day, clean_text, duplicate_as, expect_row};
@@ -20,7 +20,9 @@ const MUSCLE_GROUPS: &[&str] = &[
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GymDay {
-    pub attended: bool,
+    /// None until the question has been answered for this day.
+    pub attended: Option<bool>,
+    pub muscles: Vec<String>,
     pub sets: Vec<GymSet>,
     pub exercises: Vec<Exercise>,
     pub muscle_groups: &'static [&'static str],
@@ -45,13 +47,24 @@ pub struct Exercise {
     pub last_weight_kg: Option<f64>,
 }
 
-pub fn attended(connection: &Connection, day: &str) -> Result<bool, AppError> {
+pub fn attended(connection: &Connection, day: &str) -> Result<Option<bool>, AppError> {
     check_day(day)?;
-    Ok(connection.query_row(
-        "SELECT EXISTS(SELECT 1 FROM gym_days WHERE day = ?1)",
-        [day],
-        |row| row.get(0),
-    )?)
+    Ok(connection
+        .query_row(
+            "SELECT attended FROM gym_days WHERE day = ?1",
+            [day],
+            |row| row.get(0),
+        )
+        .optional()?)
+}
+
+fn muscles(connection: &Connection, day: &str) -> Result<Vec<String>, AppError> {
+    let mut muscles = connection
+        .prepare("SELECT muscle_group FROM gym_day_muscles WHERE day = ?1")?
+        .query_map([day], |row| row.get(0))?
+        .collect::<Result<Vec<String>, _>>()?;
+    muscles.sort_by_key(|muscle| MUSCLE_GROUPS.iter().position(|group| group == muscle));
+    Ok(muscles)
 }
 
 pub fn day(connection: &Connection, day: &str) -> Result<GymDay, AppError> {
@@ -91,6 +104,7 @@ pub fn day(connection: &Connection, day: &str) -> Result<GymDay, AppError> {
 
     Ok(GymDay {
         attended,
+        muscles: muscles(connection, day)?,
         sets,
         exercises,
         muscle_groups: MUSCLE_GROUPS,
@@ -99,19 +113,55 @@ pub fn day(connection: &Connection, day: &str) -> Result<GymDay, AppError> {
 
 pub fn set_attended(connection: &Connection, day: &str, attended: bool) -> Result<(), AppError> {
     check_day(day)?;
-    if attended {
-        connection.execute("INSERT OR IGNORE INTO gym_days (day) VALUES (?1)", [day])?;
-        return Ok(());
-    }
     let has_sets: bool = connection.query_row(
         "SELECT EXISTS(SELECT 1 FROM gym_sets WHERE day = ?1)",
         [day],
         |row| row.get(0),
     )?;
-    if has_sets {
-        return Err(AppError::invalid("Delete this day's sets first."));
+    if !attended {
+        if has_sets {
+            return Err(AppError::invalid("Delete this day's sets first."));
+        }
+        connection.execute("DELETE FROM gym_day_muscles WHERE day = ?1", [day])?;
     }
-    connection.execute("DELETE FROM gym_days WHERE day = ?1", [day])?;
+    connection.execute(
+        "INSERT INTO gym_days (day, attended) VALUES (?1, ?2)
+         ON CONFLICT (day) DO UPDATE SET attended = excluded.attended",
+        params![day, attended],
+    )?;
+    Ok(())
+}
+
+/// Replaces the day's muscle groups and marks the day as attended.
+pub fn set_muscles(connection: &Connection, day: &str, groups: &[String]) -> Result<(), AppError> {
+    set_attended(connection, day, true)?;
+    if groups.is_empty() {
+        return Err(AppError::invalid("Choose at least one muscle."));
+    }
+    for group in groups {
+        if !MUSCLE_GROUPS.contains(&group.as_str()) {
+            return Err(AppError::invalid("Choose a muscle group."));
+        }
+    }
+    let used = connection
+        .prepare(
+            "SELECT DISTINCT e.muscle_group FROM gym_sets s
+             JOIN exercises e ON e.id = s.exercise_id WHERE s.day = ?1",
+        )?
+        .query_map([day], |row| row.get(0))?
+        .collect::<Result<Vec<String>, _>>()?;
+    if let Some(group) = used.iter().find(|group| !groups.contains(group)) {
+        return Err(AppError::invalid(format!(
+            "{group} has saved sets. Delete them before removing it."
+        )));
+    }
+    connection.execute("DELETE FROM gym_day_muscles WHERE day = ?1", [day])?;
+    for group in groups {
+        connection.execute(
+            "INSERT OR IGNORE INTO gym_day_muscles (day, muscle_group) VALUES (?1, ?2)",
+            params![day, group],
+        )?;
+    }
     Ok(())
 }
 
@@ -135,6 +185,12 @@ pub fn save_exercise(
             )
             .map_err(duplicate)?;
         expect_row(changed, "exercise")?;
+        // Days that used this exercise must also list its new muscle group.
+        connection.execute(
+            "INSERT OR IGNORE INTO gym_day_muscles (day, muscle_group)
+             SELECT DISTINCT day, ?2 FROM gym_sets WHERE exercise_id = ?1",
+            params![id, muscle_group],
+        )?;
         return Ok(id);
     }
     connection
@@ -182,7 +238,13 @@ pub fn add_set(
          SELECT ?1, id, ?3, ?4 FROM exercises WHERE id = ?2",
         params![day, exercise_id, reps, weight_kg],
     )?;
-    expect_row(changed, "exercise")
+    expect_row(changed, "exercise")?;
+    connection.execute(
+        "INSERT OR IGNORE INTO gym_day_muscles (day, muscle_group)
+         SELECT ?1, muscle_group FROM exercises WHERE id = ?2",
+        params![day, exercise_id],
+    )?;
+    Ok(())
 }
 
 pub fn delete_set(connection: &Connection, id: i64) -> Result<(), AppError> {
@@ -211,7 +273,8 @@ mod tests {
                 assert!(add_set(connection, "2026-12-24", bench + 1, 5, 10.0).is_err());
 
                 let gym = day(connection, "2026-12-24")?;
-                assert!(gym.attended);
+                assert_eq!(gym.attended, Some(true));
+                assert_eq!(gym.muscles, ["Chest"]);
                 assert_eq!(gym.sets.len(), 1);
                 assert_eq!(gym.exercises[0].last_reps, Some(8));
                 assert_eq!(gym.exercises[0].last_weight_kg, Some(62.5));
@@ -220,9 +283,40 @@ mod tests {
                 assert!(delete_exercise(connection, bench).is_err());
                 delete_set(connection, gym.sets[0].id)?;
                 set_attended(connection, "2026-12-24", false)?;
-                assert!(!attended(connection, "2026-12-24")?);
+                assert_eq!(attended(connection, "2026-12-24")?, Some(false));
+                assert!(day(connection, "2026-12-24")?.muscles.is_empty());
                 Ok(())
             })
             .expect("track gym");
+    }
+
+    #[test]
+    fn keeps_muscles_that_have_sets() {
+        let database = Database::open_in_memory().expect("open database");
+        database
+            .transaction(|connection| {
+                let choose = |groups: &[&str]| {
+                    let groups: Vec<_> = groups.iter().map(|group| group.to_string()).collect();
+                    set_muscles(connection, "2026-12-24", &groups)
+                };
+                assert_eq!(attended(connection, "2026-12-24")?, None);
+                choose(&["Legs", "Chest"])?;
+                let gym = day(connection, "2026-12-24")?;
+                assert_eq!(gym.attended, Some(true));
+                assert_eq!(gym.muscles, ["Chest", "Legs"]);
+
+                let squat = save_exercise(connection, None, "Squat", "Legs")?;
+                add_set(connection, "2026-12-24", squat, 8, 60.0)?;
+                assert!(choose(&["Chest"]).is_err());
+                assert!(choose(&[]).is_err());
+                assert!(choose(&["Legs", "Elbow"]).is_err());
+                choose(&["Legs"])?;
+                assert_eq!(day(connection, "2026-12-24")?.muscles, ["Legs"]);
+
+                save_exercise(connection, Some(squat), "Squat", "Glutes")?;
+                assert_eq!(day(connection, "2026-12-24")?.muscles, ["Legs", "Glutes"]);
+                Ok(())
+            })
+            .expect("choose muscles");
     }
 }

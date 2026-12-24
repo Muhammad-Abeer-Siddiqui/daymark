@@ -214,6 +214,47 @@ mod tests {
     }
 
     #[test]
+    fn keeps_tracked_data_when_upgrading_from_version_2() {
+        let path = temporary_database_path("upgrade-v2");
+        let old = rusqlite::Connection::open(&path).expect("create old database");
+        old.execute_batch(
+            "CREATE TABLE schema_migrations (
+                 version INTEGER PRIMARY KEY NOT NULL,
+                 name TEXT NOT NULL,
+                 applied_at TEXT NOT NULL DEFAULT 'then'
+             );
+             INSERT INTO schema_migrations (version, name) VALUES (1, 'one'), (2, 'two');",
+        )
+        .expect("write versions");
+        old.execute_batch(include_str!("002_tracking.sql"))
+            .expect("write version 2 schema");
+        old.execute_batch(
+            "INSERT INTO water_entries (amount_ml, occurred_at, day) VALUES (500, 1, '2026-12-24');
+             INSERT INTO exercises (id, name, muscle_group) VALUES (1, 'Squat', 'Legs');
+             INSERT INTO gym_days (day) VALUES ('2026-12-24');
+             INSERT INTO gym_sets (day, exercise_id, reps, weight_kg)
+             VALUES ('2026-12-24', 1, 8, 60);",
+        )
+        .expect("write tracked data");
+        drop(old);
+
+        let database = Database::open(&path).expect("upgrade database");
+        database
+            .transaction(|connection| {
+                let water = crate::tracking::water::day(connection, "2026-12-24")?;
+                assert_eq!(water.total_ml, 500);
+                let gym = crate::tracking::gym::day(connection, "2026-12-24")?;
+                assert_eq!(gym.attended, Some(true));
+                assert_eq!(gym.muscles, ["Legs"]);
+                assert_eq!(gym.sets.len(), 1);
+                Ok(())
+            })
+            .expect("read upgraded data");
+        drop(database);
+        remove_temporary_database(&path);
+    }
+
+    #[test]
     fn rejects_a_database_from_a_newer_app() {
         let path = temporary_database_path("newer");
         drop(Database::open(&path).expect("create database"));

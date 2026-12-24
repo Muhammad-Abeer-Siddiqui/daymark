@@ -1,6 +1,6 @@
 [package]
 name = "daymark"
-version = "0.2.0"
+version = "0.3.0"
 description = "DAYMARK personal tracking application"
 authors = ["DAYMARK"]
 edition = "2024"

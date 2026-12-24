@@ -26,60 +26,88 @@ export async function todayScreen(refresh: () => Promise<void>): Promise<Node[]>
     }),
     water(day, data.water, refresh),
     tasks(day, data.tasks, refresh),
-    panel(
-      "Gym",
-      h(
-        "div",
-        { className: "row" },
-        h("span", { textContent: data.gymAttended ? "Went to the gym" : "No gym visit logged" }),
-        data.gymAttended
-          ? h("a", { className: "button quiet", href: "#gym", textContent: "Open log" })
-          : button("Mark as went", async () => {
-              await api.setGymAttended(day, true);
-              await refresh();
-            }),
-      ),
-    ),
+    gym(day, data.gymAttended, refresh),
   ];
 }
 
+function gym(
+  day: string,
+  attended: boolean | null,
+  refresh: () => Promise<void>,
+): HTMLElement {
+  if (attended === null) {
+    return panel(
+      "Gym",
+      h("p", { textContent: "Did you go to the gym?" }),
+      h(
+        "div",
+        { className: "actions even" },
+        button("Yes", async () => {
+          await api.setGymAttended(day, true);
+          location.hash = "gym";
+        }),
+        button("No", async () => {
+          await api.setGymAttended(day, false);
+          await refresh();
+        }),
+      ),
+    );
+  }
+  return panel(
+    "Gym",
+    h(
+      "div",
+      { className: "row" },
+      h("span", { textContent: attended ? "Went to the gym" : "Did not go" }),
+      h("a", { className: "button quiet", href: "#gym", textContent: attended ? "Open" : "Change" }),
+    ),
+  );
+}
+
 function water(day: string, data: WaterDay, refresh: () => Promise<void>): HTMLElement {
-  const add = async (amount: number): Promise<void> => {
-    await api.addWater(day, nowOn(day), amount);
+  const glasses = (ml: number): number => ml / data.glassMl;
+  const goal = h("input", {
+    type: "number",
+    inputMode: "numeric",
+    value: String(glasses(data.goalMl)),
+  });
+  const size = h("input", { type: "number", inputMode: "numeric", value: String(data.glassMl) });
+  const remove = async (id: number): Promise<void> => {
+    await api.deleteWater(id);
     await refresh();
   };
-  const amount = h("input", { type: "number", inputMode: "numeric", placeholder: "Other ml" });
-  amount.setAttribute("aria-label", "Water amount in ml");
-  const goal = h("input", { type: "number", inputMode: "numeric", value: String(data.goalMl) });
 
   const progress = h("progress", { max: data.goalMl, value: Math.min(data.totalMl, data.goalMl) });
   progress.setAttribute("aria-label", "Water goal progress");
+  const undo = button("Undo last", () => remove(data.entries[0].id));
+  undo.disabled = data.entries.length === 0;
 
   return panel(
     "Water",
     h(
       "p",
       { className: "figure" },
-      h("strong", { textContent: `${number(data.totalMl)} ml` }),
-      h("span", { textContent: ` of ${number(data.goalMl)} ml` }),
+      h("strong", { textContent: number(glasses(data.totalMl)) }),
+      h("span", { textContent: ` of ${plural(glasses(data.goalMl), "glass", "glasses")}` }),
     ),
     progress,
     h(
       "div",
       { className: "actions" },
-      button("+250 ml", () => add(250), "primary"),
-      button("+500 ml", () => add(500), "primary"),
-    ),
-    form(
-      () => add(wholeNumberFrom(amount, "an amount in ml")),
-      "inline",
-      amount,
-      h("button", { type: "submit", textContent: "Add" }),
+      button(
+        "Add a glass",
+        async () => {
+          await api.addWater(day, nowOn(day), data.glassMl);
+          await refresh();
+        },
+        "primary",
+      ),
+      undo,
     ),
     h(
       "details",
       {},
-      h("summary", { textContent: `${plural(data.entries.length, "entry", "entries")} and goal` }),
+      h("summary", { textContent: "Times, goal and glass size" }),
       h(
         "ul",
         { className: "list" },
@@ -88,23 +116,32 @@ function water(day: string, data: WaterDay, refresh: () => Promise<void>): HTMLE
             "li",
             { className: "row" },
             h("span", {
-              textContent: `${formatTime(entry.occurredAt)}  ·  ${number(entry.amountMl)} ml`,
+              textContent: `${formatTime(entry.occurredAt)}  ·  ${plural(
+                glasses(entry.amountMl),
+                "glass",
+                "glasses",
+              )}`,
             }),
-            deleteButton("water entry", async () => {
-              await api.deleteWater(entry.id);
-              await refresh();
-            }),
+            deleteButton("water entry", () => remove(entry.id)),
           ),
         ),
       ),
       form(
         async () => {
-          await api.setWaterGoal(wholeNumberFrom(goal, "a goal in ml"));
+          await api.setGlasses(
+            wholeNumberFrom(goal, "a goal in glasses"),
+            wholeNumberFrom(size, "a glass size in ml"),
+          );
           await refresh();
         },
-        "inline",
-        field("Daily goal (ml)", goal),
-        h("button", { type: "submit", textContent: "Save goal" }),
+        "stack",
+        h(
+          "div",
+          { className: "pair" },
+          field("Glasses a day", goal),
+          field("One glass (ml)", size),
+        ),
+        h("button", { type: "submit", textContent: "Save" }),
       ),
     ),
   );

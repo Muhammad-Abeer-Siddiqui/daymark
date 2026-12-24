@@ -23,6 +23,11 @@ const MIGRATIONS: &[Migration] = &[
         name: "create_tracking_tables",
         sql: include_str!("002_tracking.sql"),
     },
+    Migration {
+        version: 3,
+        name: "add_gym_answers",
+        sql: include_str!("003_gym_answers.sql"),
+    },
 ];
 
 pub fn supported_version() -> u32 {

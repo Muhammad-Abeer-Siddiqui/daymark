@@ -1,7 +1,7 @@
 import { api, type Point, type Stats } from "../api";
-import { type Bar, barChart } from "../chart";
+import { combinedChart, type Series, type Slot } from "../chart";
 import { addDays, format, formatDay, fromDay, toDay, today } from "../dates";
-import { button, empty, h, number, panel, plural, stepper } from "../ui";
+import { button, h, number, panel, plural, stepper } from "../ui";
 
 type Period = "day" | "week" | "month" | "year";
 
@@ -53,31 +53,33 @@ function rangeFor(kind: Period, day: string): Range {
   }
 }
 
-function barsFor(kind: Period, range: Range, points: Point[]): Bar[] {
-  const values = new Map(points.map((point) => [point.key, point.value]));
+/** The days or months along the bottom of the graph. */
+function slotsFor(kind: Period, range: Range): Slot[] {
   if (kind === "year") {
     return Array.from({ length: 12 }, (_, month) => {
       const key = `${range.start.slice(0, 4)}-${String(month + 1).padStart(2, "0")}`;
       const date = fromDay(`${key}-01`);
       return {
+        key,
         tick: format(date, { month: "narrow" }),
         name: format(date, { month: "long" }),
-        value: values.get(key) ?? 0,
+        future: key > today().slice(0, 7),
       };
     });
   }
-  const bars: Bar[] = [];
+  const slots: Slot[] = [];
   for (let day = range.start; day <= range.end; day = addDays(day, 1)) {
     const date = fromDay(day);
     const number = date.getDate();
     const monthTick = number === 1 || number % 5 === 0 ? String(number) : "";
-    bars.push({
+    slots.push({
+      key: day,
       tick: kind === "week" ? format(date, { weekday: "short" }) : monthTick,
       name: format(date, { weekday: "short", day: "numeric", month: "short" }),
-      value: values.get(day) ?? 0,
+      future: day > today(),
     });
   }
-  return bars;
+  return slots;
 }
 
 const total = (points: Point[]): number =>
@@ -125,53 +127,49 @@ function line(label: string, value: string): HTMLElement {
 }
 
 function sections(data: Stats, range: Range): HTMLElement[] {
-  const chart = (
-    title: string,
-    points: Point[],
-    formatValue: (value: number) => string,
-    goal?: number,
-  ): HTMLElement | false =>
-    period !== "day" && barChart(title, barsFor(period, range, points), formatValue, goal);
-
-  const ml = (value: number): string => `${number(Math.round(value))} ml`;
-  const water = total(data.waterMl);
   const single = period === "day";
+  const toGlasses = (points: Point[]): Point[] =>
+    points.map(({ key, value }) => ({ key, value: value / data.waterGlassMl }));
+  const glasses = (value: number): string => plural(value, "glass", "glasses");
+  const water = toGlasses(data.waterMl);
+
+  const series: Series[] = [
+    { name: "Water", points: water, format: glasses },
+    { name: "Gym", points: data.gymSets, format: (value) => plural(value, "set") },
+    { name: "Tasks", points: data.tasksDone, format: (value) => plural(value, "task") },
+    ...data.habits.map((habit) => ({
+      name: habit.name,
+      points: habit.points,
+      format: (value: number) => plural(value, "time"),
+    })),
+  ];
 
   return [
+    single
+      ? panel(
+          "Everything",
+          ...series.map((item) => line(item.name, item.format(total(item.points)))),
+        )
+      : panel(
+          "Everything",
+          combinedChart(series, slotsFor(period, range), period === "year" ? "month" : "day"),
+        ),
     panel(
       "Water",
-      line("Total", ml(water)),
-      !single && line("Average on logged days", ml(water / Math.max(data.waterDays, 1))),
+      !single &&
+        line("Average on logged days", glasses(total(water) / Math.max(data.waterDays, 1))),
       single
         ? line("Goal reached", data.waterGoalDays > 0 ? "Yes" : "No")
         : line("Goal reached", plural(data.waterGoalDays, "day")),
-      chart("Water", data.waterMl, ml, period === "year" ? undefined : data.waterGoalMl),
     ),
     panel(
       "Gym",
       single
         ? line("Went", total(data.gymDays) > 0 ? "Yes" : "No")
         : line("Days", number(total(data.gymDays))),
-      line("Sets", number(total(data.gymSets))),
       line("Weight lifted", `${number(total(data.gymVolumeKg))} kg`),
       ...data.muscleGroupSets.map((group) => line(group.key, plural(group.value, "set"))),
-      !single && h("h3", { textContent: "Sets" }),
-      chart("Gym sets", data.gymSets, (value) => plural(value, "set")),
     ),
-    panel(
-      "Tasks",
-      line("Finished", number(total(data.tasksDone))),
-      chart("Finished tasks", data.tasksDone, (value) => plural(value, "task")),
-    ),
-    ...(data.habits.length === 0
-      ? [panel("Habits", empty("No habits yet."))]
-      : data.habits.map((habit) =>
-          panel(
-            habit.name,
-            line("Logged", plural(total(habit.points), "time")),
-            chart(habit.name, habit.points, (value) => plural(value, "time")),
-          ),
-        )),
   ];
 }
 
