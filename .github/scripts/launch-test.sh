@@ -89,8 +89,8 @@ tap "Finish"
 wait_for "Went to the gym"
 
 tap "Stats"
-wait_for "1 glass"
-wait_for "1 set"
+wait_for "Water 1 glass"
+wait_for "Gym 1 set"
 tap "Year"
 wait_for "Open January"
 
