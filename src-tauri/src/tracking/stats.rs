@@ -31,6 +31,7 @@ pub struct Point {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Stats {
+    pub water_goal_ml: i64,
     pub water_glass_ml: i64,
     pub water_ml: Vec<Point>,
     /// Days with any water logged.
@@ -91,6 +92,7 @@ pub fn range(
         .collect::<Result<Vec<_>, AppError>>()?;
 
     Ok(Stats {
+        water_goal_ml,
         water_glass_ml: water::glass(connection)?,
         water_days,
         water_goal_days,

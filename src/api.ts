@@ -65,6 +65,7 @@ export interface Point {
 }
 
 export interface Stats {
+  waterGoalMl: number;
   waterGlassMl: number;
   waterMl: Point[];
   waterDays: number;

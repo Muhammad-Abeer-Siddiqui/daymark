@@ -1,4 +1,5 @@
 import { api, type Exercise, type GymDay } from "../api";
+import { LIBRARY, pictureFor } from "../library";
 import { selectDay, selectedDay } from "../state";
 import {
   button,
@@ -129,7 +130,7 @@ function setCount(data: GymDay, exerciseId: number): number {
   return data.sets.filter((set) => set.exerciseId === exerciseId).length;
 }
 
-/** Asks for the exercises, reps and weights of one muscle group. */
+/** Asks for the exercises of one muscle group, then the reps and weight of each. */
 function exerciseStep(
   day: string,
   data: GymDay,
@@ -138,75 +139,160 @@ function exerciseStep(
   go: Go,
   refresh: () => Promise<void>,
 ): HTMLElement[] {
-  const choices = data.exercises.filter((exercise) => exercise.muscleGroup === muscle);
-  const selected = choices.find((exercise) => exercise.id === exerciseId);
+  const selected = data.exercises.find((exercise) => exercise.id === exerciseId);
   const position = data.muscles.indexOf(muscle);
   const following = data.muscles[position + 1];
   const previous = data.muscles[position - 1];
+  const open = (id: number | null): Promise<void> =>
+    go({ name: "exercises", muscle, exerciseId: id });
 
-  // Changing exercise keeps the scroll position, unlike moving between questions.
-  const choose = async (id: number): Promise<void> => {
-    step = { name: "exercises", muscle, exerciseId: id };
-    await refresh();
-  };
-  const name = h("input", { type: "text", maxLength: 60, placeholder: "New exercise" });
-  name.setAttribute("aria-label", `New ${muscle} exercise`);
+  const next = following
+    ? button(
+        `Next: ${following}`,
+        () => go({ name: "exercises", muscle: following, exerciseId: null }),
+        "primary",
+      )
+    : button("Finish", () => go({ name: "summary" }), "primary");
+  const progress = `${muscle}  ·  ${position + 1} of ${data.muscles.length}`;
 
-  return [
-    h(
-      "section",
-      { className: "panel ask" },
-      h("small", { textContent: `${muscle}  ·  ${position + 1} of ${data.muscles.length}` }),
-      h("p", { textContent: `What did you do for ${muscle.toLowerCase()}?` }),
-      choices.length > 0 &&
-        h(
-          "div",
-          { className: "chips" },
-          ...choices.map((exercise) => {
-            const count = setCount(data, exercise.id);
-            const chip = button(
-              count > 0 ? `${exercise.name} (${count})` : exercise.name,
-              () => choose(exercise.id),
-            );
-            chip.setAttribute("aria-pressed", String(exercise.id === exerciseId));
-            return chip;
-          }),
-        ),
-      form(
-        async () => choose(await api.saveExercise(null, name.value, muscle)),
-        "inline",
-        name,
-        h("button", { type: "submit", textContent: "Add" }),
+  if (selected) {
+    return [
+      setForm(day, data, selected, progress, refresh),
+      h(
+        "div",
+        { className: "actions even" },
+        button("Another exercise", () => open(null)),
+        next,
       ),
-    ),
-    ...(selected ? [setForm(day, data, selected, refresh)] : []),
+    ];
+  }
+  return [
+    exerciseList(data, muscle, progress, open),
     h(
       "div",
-      { className: "actions even" },
+      { className: "actions even sticky" },
       button("Back", () =>
-        go(
-          previous
-            ? { name: "exercises", muscle: previous, exerciseId: null }
-            : { name: "muscles" },
-        ),
+        previous
+          ? go({ name: "exercises", muscle: previous, exerciseId: null })
+          : go({ name: "muscles" }),
       ),
-      following
-        ? button(
-            `Next: ${following}`,
-            () => go({ name: "exercises", muscle: following, exerciseId: null }),
-            "primary",
-          )
-        : button("Finish", () => go({ name: "summary" }), "primary"),
+      next,
     ),
   ];
+}
+
+function exerciseList(
+  data: GymDay,
+  muscle: string,
+  progress: string,
+  open: (id: number) => Promise<void>,
+): HTMLElement {
+  const saved = data.exercises.filter((exercise) => exercise.muscleGroup === muscle);
+  const known = new Set(data.exercises.map((exercise) => exercise.name.toLowerCase()));
+  // Exercises done before come first. Built-in ones are saved the first time they are used.
+  const items: { name: string; exercise: Exercise | null }[] = [
+    ...saved.map((exercise) => ({ name: exercise.name, exercise })),
+    ...(LIBRARY[muscle] ?? [])
+      .filter((name) => !known.has(name.toLowerCase()))
+      .map((name) => ({ name, exercise: null })),
+  ];
+
+  const search = h("input", { type: "search", placeholder: "Search exercises" });
+  search.setAttribute("aria-label", "Search exercises");
+  const list = h("ul", { className: "list" });
+
+  const other = h("li", {});
+  const showOther = (): void => {
+    const row = pictureRow("Other", "Add your own exercise", null, () => {
+      const name = h("input", { type: "text", maxLength: 60, value: search.value.trim() });
+      other.replaceChildren(
+        form(
+          async () => open(await api.saveExercise(null, name.value, muscle)),
+          "inline",
+          field("Exercise name", name),
+          h("button", { type: "submit", className: "primary", textContent: "Add" }),
+        ),
+      );
+      name.focus();
+    });
+    other.replaceChildren(row);
+  };
+
+  const show = (): void => {
+    const words = search.value.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    const matches = items.filter(({ name }) =>
+      words.every((word) => name.toLowerCase().includes(word)),
+    );
+    showOther();
+    list.replaceChildren(
+      ...matches.map(({ name, exercise }) =>
+        h(
+          "li",
+          {},
+          pictureRow(name, detail(data, exercise), pictureFor(name), async () =>
+            open(exercise ? exercise.id : await api.saveExercise(null, name, muscle)),
+          ),
+        ),
+      ),
+      other,
+    );
+  };
+  search.oninput = show;
+  show();
+
+  return h(
+    "section",
+    { className: "panel ask" },
+    h("small", { textContent: progress }),
+    h("p", { textContent: `What did you do for ${muscle.toLowerCase()}?` }),
+    search,
+    list,
+  );
+}
+
+function detail(data: GymDay, exercise: Exercise | null): string {
+  if (!exercise) return "";
+  const count = setCount(data, exercise.id);
+  if (count > 0) return `${plural(count, "set")} saved`;
+  if (exercise.lastReps === null) return "";
+  return `Last: ${load(exercise.lastReps, exercise.lastWeightKg ?? 0)}`;
+}
+
+function load(reps: number, weightKg: number): string {
+  return `${plural(reps, "rep")} × ${weightKg === 0 ? "bodyweight" : `${number(weightKg)} kg`}`;
+}
+
+function pictureRow(
+  name: string,
+  text: string,
+  picture: string | null,
+  onTap: () => Promise<void> | void,
+): HTMLButtonElement {
+  const row = button("", onTap, "picture-row");
+  row.setAttribute("aria-label", name);
+  row.replaceChildren(
+    h(
+      "span",
+      { className: "thumb" },
+      picture
+        ? h("img", { src: picture, alt: "", loading: "lazy" })
+        : name === "Other"
+          ? "+"
+          : name[0].toUpperCase(),
+    ),
+    h("span", {}, name, text !== "" && h("small", { textContent: text })),
+  );
+  return row;
 }
 
 function setForm(
   day: string,
   data: GymDay,
   exercise: Exercise,
+  progress: string,
   refresh: () => Promise<void>,
 ): HTMLElement {
+  const picture = pictureFor(exercise.name);
   const reps = h("input", {
     type: "number",
     inputMode: "numeric",
@@ -218,8 +304,13 @@ function setForm(
     step: "any",
     value: String(exercise.lastWeightKg ?? ""),
   });
-  return panel(
-    exercise.name,
+  return h(
+    "section",
+    { className: "panel ask" },
+    h("small", { textContent: progress }),
+    h("p", { textContent: exercise.name }),
+    picture !== null &&
+      h("img", { className: "movement", src: picture, alt: "Start and end of the movement" }),
     setList(data, exercise, refresh),
     form(
       async () => {
@@ -257,9 +348,7 @@ function setList(
           "li",
           { className: "row" },
           h("span", {
-            textContent: `${index + 1}.  ${plural(set.reps, "rep")} × ${
-              set.weightKg === 0 ? "bodyweight" : `${number(set.weightKg)} kg`
-            }`,
+            textContent: `${index + 1}.  ${load(set.reps, set.weightKg)}`,
           }),
           deleteButton("set", async () => {
             await api.deleteSet(set.id);

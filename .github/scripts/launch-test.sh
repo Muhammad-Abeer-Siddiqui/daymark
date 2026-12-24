@@ -76,10 +76,10 @@ tap "Chest"
 tap "Next"
 wait_for "What did you do for chest\?"
 tap_input 1
-adb shell input text "Bench"
-tap "Add"
+adb shell input text "bench"
+tap "Bench press"
 wait_for "Save set 1"
-tap_input 2
+tap_input 1
 adb shell input text "8"
 adb shell input keyevent KEYCODE_TAB
 adb shell input text "60"
@@ -91,6 +91,8 @@ wait_for "Went to the gym"
 tap "Stats"
 wait_for "1 glass"
 wait_for "1 set"
+tap "Year"
+wait_for "Open January"
 
 echo "Pressing Back returns to Today"
 adb shell input keyevent KEYCODE_BACK

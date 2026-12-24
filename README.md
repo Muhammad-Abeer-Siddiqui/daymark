@@ -27,7 +27,10 @@ in one database transaction, so a failure never leaves half-saved data.
 index.html, src/              Interface
   main.ts                     Navigation between screens
   screens/                    Today, Gym, Habits, Notes, Stats
+  library.ts                  Built-in exercise names
+  chart.ts, calendar.ts       Graphs and calendars for the Stats screen
   api.ts                      Typed calls to Rust
+public/exercises/             Exercise pictures, with credits and licence (CC BY-SA 4.0)
 .github/workflows/android.yml Cloud checks and APK build
 src-tauri/
   tauri.conf.json             App name, identifier, window, content security policy
