@@ -12,7 +12,7 @@ read_screen() {
 
 fail() {
   echo "$1"
-  grep -oE '(text|content-desc|hint)="[^"]+"' <<< "$screen" || echo "no screen text"
+  grep -oE '(text|content-desc)="[^"]+"' <<< "$screen" || echo "no screen text"
   adb logcat -d | grep -iE 'daymark|chromium|AndroidRuntime|RustStdoutStderr' | tail -60
   exit 1
 }
@@ -20,7 +20,7 @@ fail() {
 # Waits until an element's text matches the pattern exactly.
 wait_for() {
   for _ in $(seq 1 25); do
-    if read_screen && grep -qE "(text|content-desc|hint)=\"($1)\"" <<< "$screen"; then
+    if read_screen && grep -qE "(text|content-desc)=\"($1)\"" <<< "$screen"; then
       echo "Found: $1"
       return 0
     fi
@@ -29,13 +29,29 @@ wait_for() {
   fail "Did not find: $1"
 }
 
+tap_bounds() {
+  local left top right bottom
+  read -r left top right bottom <<< "$(grep -oE 'bounds="[^"]+"' <<< "$1" | grep -oE '[0-9]+' | tr '\n' ' ')"
+  adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
+}
+
 tap() {
   wait_for "$1"
-  local bounds
-  bounds=$(grep -E "(text|content-desc|hint)=\"($1)\"" <<< "$screen" | tail -1 |
-    grep -oE 'bounds="[^"]+"' | grep -oE '[0-9]+' | tr '\n' ' ')
-  read -r left top right bottom <<< "$bounds"
-  adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
+  tap_bounds "$(grep -E "(text|content-desc)=\"($1)\"" <<< "$screen" | tail -1)"
+}
+
+# Taps the text box at the given position on screen, counting from 1.
+tap_input() {
+  local box=""
+  for _ in $(seq 1 10); do
+    read_screen && box=$(grep 'class="android.widget.EditText"' <<< "$screen" | sed -n "$1p")
+    if [ -n "$box" ]; then
+      tap_bounds "$box"
+      return 0
+    fi
+    sleep 2
+  done
+  fail "Did not find text box $1"
 }
 
 open_app() {
@@ -58,14 +74,16 @@ tap "Gym"
 tap "Yes"
 tap "Chest"
 tap "Next"
-tap "(New exercise|New Chest exercise)"
+wait_for "What did you do for chest\?"
+tap_input 1
 adb shell input text "Bench"
 tap "Add"
-tap "Reps"
+wait_for "Save set 1"
+tap_input 2
 adb shell input text "8"
-tap 'Weight \(kg\)'
+adb shell input keyevent KEYCODE_TAB
 adb shell input text "60"
-tap "Save set 1"
+adb shell input keyevent KEYCODE_ENTER
 wait_for ".*8 reps.*60 kg"
 tap "Finish"
 wait_for "Went to the gym"
