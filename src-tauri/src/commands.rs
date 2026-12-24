@@ -1,6 +1,12 @@
-use serde::Serialize;
-use tauri::State;
+use std::io::{Read, Write};
 
+use serde::Serialize;
+use tauri::{AppHandle, State};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_fs::{FsExt, OpenOptions};
+
+use crate::backup::{BackupStatus, BackupSummary, Backups};
+use crate::database::data_directory;
 use crate::error::AppError;
 use crate::models::{APP_NAME, AppInfo, DatabaseHealth};
 use crate::state::AppState;
@@ -242,4 +248,76 @@ pub fn set_gym_muscles(
     state
         .database()?
         .transaction(|c| gym::set_muscles(c, &day, &groups))
+}
+
+/// Far larger than years of entries, but small enough to read into memory.
+const MAX_BACKUP_BYTES: u64 = 100 * 1024 * 1024;
+
+fn backups(app: &AppHandle) -> Result<Backups, AppError> {
+    Ok(Backups::new(data_directory(app)?))
+}
+
+#[tauri::command]
+pub fn backup_status(app: AppHandle, state: State<'_, AppState>) -> Result<BackupStatus, AppError> {
+    backups(&app)?.status(state.database()?)
+}
+
+/// Asks where to save a backup. Returns false if the user cancels.
+///
+/// The commands that open a system dialog are async so they wait outside the main thread.
+#[tauri::command]
+pub async fn export_backup(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    file_name: String,
+    at: i64,
+) -> Result<bool, AppError> {
+    let database = state.database()?;
+    let Some(target) = app
+        .dialog()
+        .file()
+        .set_file_name(file_name)
+        .blocking_save_file()
+    else {
+        return Ok(false);
+    };
+    let backups = backups(&app)?;
+    let bytes = backups.export(database)?;
+
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    let mut file = app.fs().open(target, options)?;
+    file.write_all(&bytes)?;
+    file.flush()?;
+    backups.mark_exported(database, at)?;
+    Ok(true)
+}
+
+/// Asks for a backup file and describes it. Returns nothing if the user cancels.
+#[tauri::command]
+pub async fn choose_backup(app: AppHandle) -> Result<Option<BackupSummary>, AppError> {
+    let Some(source) = app.dialog().file().blocking_pick_file() else {
+        return Ok(None);
+    };
+    let mut options = OpenOptions::new();
+    options.read(true);
+    let mut bytes = Vec::new();
+    app.fs()
+        .open(source, options)?
+        .take(MAX_BACKUP_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_BACKUP_BYTES {
+        return Err(AppError::invalid("That file is too large to be a backup."));
+    }
+    backups(&app)?.prepare(&bytes).map(Some)
+}
+
+#[tauri::command]
+pub fn restore_backup(app: AppHandle, state: State<'_, AppState>) -> Result<(), AppError> {
+    backups(&app)?.restore(state.database()?)
+}
+
+#[tauri::command]
+pub fn undo_import(app: AppHandle, state: State<'_, AppState>) -> Result<(), AppError> {
+    backups(&app)?.undo(state.database()?)
 }

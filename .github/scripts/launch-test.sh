@@ -108,4 +108,36 @@ adb shell am force-stop "$package"
 open_app
 tap "Notes"
 wait_for "Hello.*"
+
+scroll_down() {
+  for _ in 1 2 3 4 5; do
+    adb shell input swipe 500 1500 500 400 200
+    sleep 1
+  done
+}
+
+echo "Saving a backup"
+tap "Stats"
+wait_for "Week"
+scroll_down
+tap "Save backup"
+sleep 3
+tap "SAVE|Save"
+wait_for "Backup saved\\."
+
+echo "Changing data, then importing the backup"
+tap "Today"
+tap "Add a glass"
+wait_for "2"
+tap "Stats"
+wait_for "Week"
+scroll_down
+tap "Import backup"
+sleep 3
+tap "daymark-backup.*"
+wait_for "It has 1 water entry, 1 gym day, 1 set, 0 tasks, 0 habits, 0 habit entries, 1 note\\."
+tap "Replace my data"
+wait_for "Backup imported\\."
+tap "Today"
+wait_for "1"
 echo "All launch checks passed"

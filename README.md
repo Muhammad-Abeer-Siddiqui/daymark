@@ -16,7 +16,7 @@ HTML/CSS/TypeScript screen  ->  Tauri commands  ->  Rust  ->  SQLite (bundled, W
 - Release builds declare no `INTERNET` permission. Debug builds do, because
   `tauri android dev` loads the interface from the PC's development server.
 - Android cloud backup and phone-to-phone transfer are turned off, so uninstalling the app
-  or losing the phone **permanently loses its data**.
+  or losing the phone loses its data unless you have saved a backup file from the Stats screen.
 
 The interface calls the commands in `src-tauri/src/commands.rs` through `src/api.ts`. Each command runs
 in one database transaction, so a failure never leaves half-saved data.
@@ -42,6 +42,7 @@ src-tauri/
     models.rs                 Data returned to the interface
     error.rs                  Error type
     tracking/                 Water, tasks, gym, habits, notes and stats, with tests
+    backup.rs                 Saving, checking, importing and undoing backup files
     database/
       mod.rs                  Database location and initialization
       connection.rs           Connection settings, health check, tests
@@ -65,7 +66,8 @@ Re-running `tauri android init` can overwrite the edits in `gen/android`. Check 
 - JDK 17 or newer (Android Studio includes one)
 - Android SDK Platform 36, Build-Tools, Platform-Tools, Command-line Tools, and an NDK
 
-App libraries: `tauri`, `serde` and `rusqlite` (bundled SQLite) in Rust; `@tauri-apps/api` in the interface.
+App libraries: `tauri`, `serde`, `rusqlite` (bundled SQLite) and Tauri's `dialog` and `fs` plugins (backup
+files) in Rust; `@tauri-apps/api` in the interface.
 
 ## Cloud builds
 
@@ -159,6 +161,14 @@ npm run tauri android build -- --debug --apk --target aarch64
 
 To change the schema, add an entry with the next version number to the end of `MIGRATIONS` in
 `migrations.rs`. Never edit a migration that has already been installed on the phone.
+
+## Backups
+
+**Stats > Backup** saves a complete copy of the SQLite database wherever the user chooses, through
+Android's own file screen, so no storage permission is needed. The file is not encrypted.
+
+Importing checks the file, upgrades an older one with the normal migrations, shows what it contains and
+only then replaces everything. A copy of the previous data is kept so the last import can be undone.
 
 ## Tests and checks
 

@@ -88,6 +88,22 @@ export interface DatabaseHealth {
   schemaVersion: number;
 }
 
+export interface BackupStatus {
+  lastBackupAt: number | null;
+  canUndoImport: boolean;
+}
+
+export interface BackupSummary {
+  lastDay: string | null;
+  waterEntries: number;
+  gymDays: number;
+  gymSets: number;
+  tasks: number;
+  habits: number;
+  habitEntries: number;
+  notes: number;
+}
+
 export const api = {
   today: (day: string) => invoke<Today>("today", { day }),
   addWater: (day: string, at: number, amountMl: number) =>
@@ -130,6 +146,13 @@ export const api = {
 
   stats: (start: string, end: string, group: "day" | "month") =>
     invoke<Stats>("stats", { start, end, group }),
+
+  backupStatus: () => invoke<BackupStatus>("backup_status"),
+  exportBackup: (fileName: string, at: number) =>
+    invoke<boolean>("export_backup", { fileName, at }),
+  chooseBackup: () => invoke<BackupSummary | null>("choose_backup"),
+  restoreBackup: () => invoke<void>("restore_backup"),
+  undoImport: () => invoke<void>("undo_import"),
 
   appInfo: () => invoke<AppInfo>("app_info"),
   databaseHealth: () => invoke<DatabaseHealth>("database_health"),

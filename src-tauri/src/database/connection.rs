@@ -3,6 +3,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use rusqlite::Connection;
+use rusqlite::backup::Backup;
 
 use super::migrations;
 use crate::error::AppError;
@@ -62,6 +63,33 @@ impl Database {
         let value = work(&transaction)?;
         transaction.commit()?;
         Ok(value)
+    }
+
+    /// Writes a consistent copy to a new file.
+    pub fn copy_to(&self, path: &Path) -> Result<(), AppError> {
+        let path = path
+            .to_str()
+            .ok_or_else(|| AppError::Path("the path is not valid text".to_owned()))?;
+        self.connection
+            .lock()
+            .map_err(|_| AppError::ConnectionLock)?
+            .execute("VACUUM INTO ?1", [path])?;
+        Ok(())
+    }
+
+    /// Replaces everything with another database file. If it fails, nothing changes.
+    pub fn replace_with(&self, path: &Path) -> Result<(), AppError> {
+        // Opening it here also brings an older copy up to the current schema.
+        let source = Self::open(path)?
+            .connection
+            .into_inner()
+            .map_err(|_| AppError::ConnectionLock)?;
+        let mut connection = self
+            .connection
+            .lock()
+            .map_err(|_| AppError::ConnectionLock)?;
+        Backup::new(&source, &mut connection)?.run_to_completion(256, Duration::ZERO, None)?;
+        Ok(())
     }
 
     #[cfg(test)]

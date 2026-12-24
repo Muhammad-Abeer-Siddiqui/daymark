@@ -1,3 +1,4 @@
+mod backup;
 mod commands;
 mod database;
 mod error;
@@ -11,6 +12,8 @@ use tauri::Manager;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
         .setup(|app| {
             let database = database::initialize(app.handle());
 
@@ -49,6 +52,11 @@ pub fn run() {
             commands::add_set,
             commands::delete_set,
             commands::stats,
+            commands::backup_status,
+            commands::export_backup,
+            commands::choose_backup,
+            commands::restore_backup,
+            commands::undo_import,
         ])
         .run(tauri::generate_context!())
         .expect("error while running DAYMARK");

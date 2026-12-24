@@ -3,6 +3,7 @@ import { monthCalendar, monthGrid, weekday, yearCalendar } from "../calendar";
 import { barChart, COLORS, type Series, type Slot } from "../chart";
 import { addDays, format, formatDay, fromDay, toDay, today } from "../dates";
 import { button, empty, h, number, panel, plural, stepper } from "../ui";
+import { backupPanel } from "./backup";
 
 type Period = "day" | "week" | "month" | "year";
 type Topic = "all" | "water" | "gym" | "tasks" | "habits";
@@ -138,6 +139,7 @@ export async function statsScreen(refresh: () => Promise<void>): Promise<Node[]>
     graph(data, range),
     calendar(seriesFor(days), range, move),
     ...details(data),
+    await backupPanel(refresh),
     await about(),
   ];
 }
